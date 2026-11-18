@@ -2,58 +2,50 @@ import heuristic
 import game
 
 WIN = heuristic.WIN
+INF = float('inf')
 
-def search(board, cell_last, depth, h, piece, n):
-    
-    next_piece = 3 - piece
+
+def centre_first(board):
+    """Legal cells, centre columns first (good moves first = more pruning)."""
+    centre = len(board[0]) // 2
+    return sorted(game.legal_cells(board), key=lambda cell: abs(cell[1] - centre))
+
+
+def search(board, cell_last, depth, h, piece, n, alpha, beta, heuristic_fn=heuristic.heuristic):
+    mover = 3 - piece
     row, col = cell_last
+    h = heuristic_fn(board, cell_last, h, n, mover)
 
-    h_new = heuristic.heuristic(board, cell_last, h, n, next_piece)
-    
-    if(game.winning_line(board, cell_last, next_piece, n)):
-        board[row][col] = 0
-        return WIN if next_piece == 1 else -WIN
-    
-    if(depth == 0):
-        board[row][col] = 0
-        return h_new
-    
-    heuristics_next = []
-    cells = game.legal_cells(board)
-    if not cells:
-        board[row][col] = 0
-        return 0
-    for r, c in cells:
-        heuristics_next.append(search(board, (r, c), depth - 1, h_new , next_piece, n))
-
+    if game.winning_line(board, cell_last, mover, n):
+        value = WIN if mover == 1 else -WIN
+    elif depth == 0:
+        value = h
+    elif not game.legal_cells(board):
+        value = 0
+    else:
+        value = -INF if piece == 1 else INF
+        for cell in centre_first(board):
+            v = search(board, cell, depth - 1, h, mover, n, alpha, beta, heuristic_fn)
+            if piece == 1:
+                value = max(value, v)
+                alpha = max(alpha, v)
+            else:
+                value = min(value, v)
+                beta = min(beta, v)
+            if alpha >= beta:
+                break
 
     board[row][col] = 0
-    
-    if(piece == 1):
-        largest_h = max(heuristics_next)      
-        return largest_h
-    else:
-        smallest_h = min(heuristics_next)
-        return smallest_h
-    
+    return value
 
 
-def best_move(current_board, depth, h_old, current_piece, n):
-    next_piece = 3 - current_piece
-    if depth < 1:
-        raise ValueError("Invalid depth")
-    heuristics = []
-    cells = game.legal_cells(current_board)
-    if not cells:
-        return 0
-    
-    for r, c in cells:
-        heuristics.append((search(current_board, (r, c), depth - 1, h_old, next_piece, n), (r, c)))
-        
-    if current_piece == 1:
-        best = max(heuristics)
-    else:
-        best = min(heuristics)
-
-    return best[1][1]
-    
+def best_move(board, depth, h, piece, n, heuristic_fn=heuristic.heuristic):
+    alpha, beta = -INF, INF
+    best_col = None
+    for cell in centre_first(board):
+        v = search(board, cell, depth - 1, h, 3 - piece, n, alpha, beta, heuristic_fn)
+        if piece == 1 and v > alpha:
+            alpha, best_col = v, cell[1]
+        if piece == 2 and v < beta:
+            beta, best_col = v, cell[1]
+    return best_col
